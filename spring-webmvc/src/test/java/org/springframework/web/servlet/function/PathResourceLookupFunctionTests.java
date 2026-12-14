@@ -17,13 +17,18 @@
 package org.springframework.web.servlet.function;
 
 import java.io.File;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.Optional;
 import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.FileSystemResource;
 import org.springframework.core.io.Resource;
 import org.springframework.web.servlet.handler.PathPatternsTestUtils;
 
@@ -94,6 +99,22 @@ class PathResourceLookupFunctionTests {
 		assertThat(result.isPresent()).isTrue();
 
 		assertThat(result.get().getFile()).isEqualTo(defaultResource.getFile());
+	}
+
+	@Test
+	void fileSystemResourceEncodedPathTraversal(@TempDir Path tempDir) throws Exception {
+		Path locationDir = Files.createDirectory(tempDir.resolve("static"));
+		Files.write(locationDir.resolve("allowed.txt"), "allowed".getBytes(StandardCharsets.UTF_8));
+		Files.write(tempDir.resolve("secret.txt"), "secret".getBytes(StandardCharsets.UTF_8));
+
+		FileSystemResource location = new FileSystemResource(locationDir.toString() + "/");
+		PathResourceLookupFunction function = new PathResourceLookupFunction("/resources/**", location);
+
+		Optional<Resource> result = function.apply(initRequest("GET", "/resources/allowed.txt"));
+		assertThat(result.isPresent()).isTrue();
+
+		result = function.apply(initRequest("GET", "/resources/.%2F%2F..%2Fsecret.txt"));
+		assertThat(result.isPresent()).isFalse();
 	}
 
 	private ServerRequest initRequest(String httpMethod, String requestUri) {
